@@ -86,6 +86,26 @@ class TestOContratoV1NaoEncolhe(unittest.TestCase):
             breaking_changes(depois, antes), {"/x": ["b"]}
         )
 
+    def test_rotulos_de_classificacao_nao_sao_campos(self) -> None:
+        rota = "/v1/professional-report?estado=SP"
+        antes = {rota: [
+            "data[].doencas[].classificacoes",
+            "data[].doencas[].classificacoes.Classificação 8",
+            "data[].doencas[].codigo",
+        ]}
+        mudaram_os_dados = {"data": [
+            {"doencas": []},
+            {"doencas": [{"classificacoes": {"Classificação 1": 2}, "codigo": "DENG"}]},
+        ]}
+        atual = {rota: field_paths(mudaram_os_dados)}
+        self.assertEqual(breaking_changes(antes, atual), {})
+
+        sem_o_campo = {"data": [{"doencas": [{"codigo": "DENG"}]}]}
+        self.assertEqual(
+            breaking_changes(antes, {rota: field_paths(sem_o_campo)}),
+            {rota: ["data[].doencas[].classificacoes"]},
+        )
+
     def test_endpoint_inteiro_sumindo_e_quebra(self) -> None:
         self.assertIn("/x", breaking_changes({"/x": ["a"]}, {}))
 
