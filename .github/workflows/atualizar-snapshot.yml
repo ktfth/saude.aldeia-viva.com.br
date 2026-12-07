@@ -56,7 +56,8 @@ jobs:
       # projeto ja teve uma recarga parcial trocar 5.339 municipios e 10
       # agravos por 4.462 e 4.
       - name: Regenerar o snapshot das fontes reais
-        run: python scripts/gerar_snapshot.py | tee /tmp/geracao.txt
+        shell: bash # GitHub Actions usa pipefail com bash explícito.
+        run: python scripts/gerar_snapshot.py 2>&1 | tee /tmp/geracao.txt
 
       # A suite roda CONTRA o snapshot novo, antes de publicar. Dado novo ja
       # quebrou teste neste projeto por acoplamento a conteudo; melhor
@@ -72,7 +73,10 @@ jobs:
           cat /tmp/geracao.txt >> $GITHUB_STEP_SUMMARY || true
           echo '```' >> $GITHUB_STEP_SUMMARY
 
+      # Execuções manuais em branches de correção validam a carga, mas não
+      # enviam dados ao GitHub nem à produção.
       - name: Publicar se o snapshot mudou
+        if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
         id: publicar
         run: |
           if git diff --quiet -- bundled_report_snapshot.py; then

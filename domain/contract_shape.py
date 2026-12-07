@@ -58,6 +58,11 @@ _SEMANA = re.compile(r"\d{4}-SE\d{2}")
 _IBGE = re.compile(r"\d{6,7}")
 _UF = re.compile(r"[A-Z]{2}")
 
+# O dicionário classificacoes contém contagens por rótulo observado, não
+# campos obrigatórios: um lote pode trazer "Classificação 8" e outro não.
+# O campo que contém o dicionário continua fazendo parte do contrato.
+_CLASSIFICATION_ENTRY = re.compile(r"(?:^|\.)classificacoes\.")
+
 
 def is_data_key(key: str, disease_codes: Iterable[str] = ()) -> bool:
     """A chave identifica um dado, e não um campo do contrato?"""
@@ -78,7 +83,8 @@ def field_paths(
     """Caminhos de campo de uma resposta, com chaves de dado normalizadas.
 
     Listas colapsam em `[]`: um integrador depende da forma dos itens, não
-    de quantos vieram.
+    de quantos vieram. A ordem também é dado: inspecionar apenas o
+    primeiro item perde campos quando uma coleção interna vem vazia nele.
     """
     out = _out if _out is not None else set()
     if _depth > MAX_DEPTH:
@@ -90,9 +96,11 @@ def field_paths(
             name = DATA_KEY if is_data_key(str(key), codes) else str(key)
             path = f"{_prefix}.{name}" if _prefix else name
             out.add(path)
-            field_paths(value, codes, path, out, _depth + 1)
-    elif isinstance(payload, list) and payload:
-        field_paths(payload[0], disease_codes, _prefix + "[]", out, _depth + 1)
+            if key != "classificacoes":
+                field_paths(value, codes, path, out, _depth + 1)
+    elif isinstance(payload, list):
+        for item in payload:
+            field_paths(item, disease_codes, _prefix + "[]", out, _depth + 1)
 
     return out
 
@@ -110,7 +118,12 @@ def breaking_changes(
         if rota not in current:
             perdas[rota] = ["<endpoint inteiro desapareceu>"]
             continue
-        faltando = sorted(set(campos) - set(current[rota]))
+        # Baselines anteriores à normalização registravam rótulos como
+        # campos. Ignore só as entradas, nunca o campo classificacoes.
+        faltando = sorted(
+            campo for campo in set(campos) - set(current[rota])
+            if not _CLASSIFICATION_ENTRY.search(campo)
+        )
         if faltando:
             perdas[rota] = faltando
     return perdas
